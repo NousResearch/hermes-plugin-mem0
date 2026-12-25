@@ -29,14 +29,14 @@ def test_local_flags_build_keyless_config(plugin, hermes_home):
 
 
 def test_hermes_llm_routes_through_aux_task_and_asks_for_json(plugin, hermes_home, fake_llm):
-    from mem0plugin._hermes_llm import HermesAuxLLM
+    from mem0plugin._hermes_llm import TASK_KEY, HermesAuxLLM
 
     fake_llm["llm_reply"] = '{"memory": []}'
     llm = HermesAuxLLM({"model": "auto"})
     out = llm.generate_response([{"role": "system", "content": "extract"}, {"role": "user", "content": "hi"}], response_format={"type": "json_object"})
     assert out == '{"memory": []}'
     call = fake_llm["llm_calls"][-1]
-    assert call["task"] == "mem0_extraction"
+    assert call["task"] == TASK_KEY
     assert call["model"] is None  # "auto" leaves the choice to Hermes' task routing
     assert "JSON" in call["messages"][0]["content"]
     with pytest.raises(NotImplementedError):
@@ -46,6 +46,7 @@ def test_hermes_llm_routes_through_aux_task_and_asks_for_json(plugin, hermes_hom
 def test_oss_backend_end_to_end_add_infer_then_search(plugin, hermes_home, fake_llm):
     """Real mem0 + real FastEmbed + real local Qdrant; only Hermes' call_llm is faked."""
     from mem0plugin._backend import OSSBackend
+    from mem0plugin._hermes_llm import TASK_KEY
     from mem0plugin._setup import build_oss_config, parse_flags
 
     oss_config, _ = build_oss_config(parse_flags(LOCAL_FLAGS))
@@ -53,7 +54,7 @@ def test_oss_backend_end_to_end_add_infer_then_search(plugin, hermes_home, fake_
     backend = OSSBackend(oss_config)
     try:
         backend.add([{"role": "user", "content": "I always start my day with a dark roast."}], user_id="u1", agent_id="hermes", infer=True)
-        assert any(c["task"] == "mem0_extraction" for c in fake_llm["llm_calls"])
+        assert any(c["task"] == TASK_KEY for c in fake_llm["llm_calls"])
         hits = backend.search("what coffee does the user like?", filters={"user_id": "u1"}, top_k=3)
         assert hits and hits[0]["memory"] == FACT
         assert backend.search("coffee", filters={"user_id": "someone-else"}, top_k=3) == []
@@ -62,3 +63,22 @@ def test_oss_backend_end_to_end_add_infer_then_search(plugin, hermes_home, fake_
     # Everything stays inside the profile home.
     assert (hermes_home / "mem0_qdrant").is_dir()
     assert any((hermes_home / "mem0_fastembed").iterdir())
+
+def test_sessions_in_one_process_share_the_local_store(plugin, hermes_home, fake_llm):
+    """Local Qdrant allows one client per folder, and the gateway runs every session in one process."""
+    from mem0plugin._backend import shared_oss_backend
+    from mem0plugin._setup import build_oss_config, parse_flags
+
+    oss_config, _ = build_oss_config(parse_flags(LOCAL_FLAGS))
+    first, second = shared_oss_backend(oss_config), shared_oss_backend(oss_config)
+    try:
+        first.add([{"role": "user", "content": FACT}], user_id="u2", agent_id="hermes", infer=False)
+        first.close()  # one session ends; the other keeps working
+        assert second.search("coffee", filters={"user_id": "u2"}, top_k=1)[0]["memory"] == FACT
+    finally:
+        second.close()
+    third = shared_oss_backend(oss_config)  # reopens cleanly after the last close
+    try:
+        assert third.search("coffee", filters={"user_id": "u2"}, top_k=1)[0]["memory"] == FACT
+    finally:
+        third.close()

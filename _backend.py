@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import threading
 from abc import ABC, abstractmethod
 from contextlib import closing, suppress
 from typing import Any
@@ -230,3 +232,52 @@ class OSSBackend(Mem0Backend):
             for obj in filter(None, (self._memory, vs, getattr(vs, "client", None))):
                 if hasattr(obj, "close"):
                     obj.close()
+
+
+# Local Qdrant allows one client per storage folder, and the gateway runs every session in one
+# process. Sessions with the same OSS config therefore share one OSSBackend; calls are serialized
+# and the store closes when the last session closes.
+_SHARED_OSS: dict[str, list] = {}  # config key -> [OSSBackend, open handles, call lock]
+_SHARED_OSS_LOCK = threading.Lock()
+
+
+class _SharedOSSHandle(Mem0Backend):
+    def __init__(self, key: str, entry: list):
+        self._key, self._entry, self._closed = key, entry, False
+
+    def _call(self, name: str, *args, **kwargs):
+        with self._entry[2]:
+            return getattr(self._entry[0], name)(*args, **kwargs)
+
+    def search(self, query: str, *, filters: dict, top_k: int = 10, rerank: bool = False) -> list[dict]:
+        return self._call("search", query, filters=filters, top_k=top_k, rerank=rerank)
+
+    def add(self, messages: list, *, user_id: str, agent_id: str, infer: bool = False, metadata: dict | None = None) -> dict:
+        return self._call("add", messages, user_id=user_id, agent_id=agent_id, infer=infer, metadata=metadata)
+
+    def _update(self, memory_id: str, text: str) -> None:
+        self._call("_update", memory_id, text)
+
+    def _delete(self, memory_id: str) -> None:
+        self._call("_delete", memory_id)
+
+    def close(self) -> None:
+        with _SHARED_OSS_LOCK:
+            if self._closed:
+                return
+            self._closed = True
+            self._entry[1] -= 1
+            if self._entry[1] == 0 and _SHARED_OSS.get(self._key) is self._entry:
+                del _SHARED_OSS[self._key]
+                self._entry[0].close()
+
+
+def shared_oss_backend(oss_config: dict) -> Mem0Backend:
+    """Process-wide OSSBackend for ``oss_config`` (see _SHARED_OSS)."""
+    key = json.dumps(oss_config, sort_keys=True, default=str)
+    with _SHARED_OSS_LOCK:
+        entry = _SHARED_OSS.get(key)
+        if entry is None:
+            entry = _SHARED_OSS[key] = [OSSBackend(oss_config), 0, threading.Lock()]
+        entry[1] += 1
+        return _SharedOSSHandle(key, entry)

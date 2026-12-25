@@ -75,7 +75,8 @@ _install_fakes()
 
 
 @pytest.fixture
-def hermes_home(tmp_path):
+def hermes_home(tmp_path, monkeypatch):
+    monkeypatch.delenv("FASTEMBED_CACHE_PATH", raising=False)  # set per profile home by OSSBackend
     _state["home"] = str(tmp_path)
     _state["llm_calls"].clear()
     _state["llm_reply"] = ""

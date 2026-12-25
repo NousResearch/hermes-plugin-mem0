@@ -183,7 +183,7 @@ class Mem0MemoryProvider(MemoryProvider):
         try:
             from . import _backend
             if self._mode == "oss":
-                return _backend.OSSBackend(self._config.get("oss", {}))
+                return _backend.shared_oss_backend(self._config.get("oss", {}))
             return _backend.SelfHostedBackend(self._api_key, self._host) if self._host else _backend.PlatformBackend(self._api_key)
         except Exception as e:
             logger.error("Mem0 backend failed to initialize (%s mode): %s", self._mode, e)
