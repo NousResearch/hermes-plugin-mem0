@@ -9,12 +9,14 @@ from hermes_constants import get_hermes_home
 
 LLM_PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {"label": "OpenAI", "needs_key": True, "env_var": "OPENAI_API_KEY", "default_model": "gpt-5-mini", "base_url_key": "openai_base_url"},
+    "hermes": {"label": "Hermes (your Hermes model)", "needs_key": False, "default_model": "auto"},
     "ollama": {"label": "Ollama (local)", "needs_key": False, "default_model": "llama3.1:8b", "default_url": "http://localhost:11434", "base_url_key": "ollama_base_url", "pip_dep": "ollama"},
 }
 
 EMBEDDER_PROVIDERS: dict[str, dict[str, Any]] = {
     "openai": {"label": "OpenAI", "needs_key": True, "env_var": "OPENAI_API_KEY", "default_model": "text-embedding-3-small", "base_url_key": "openai_base_url", "dims": 1536},
     "ollama": {"label": "Ollama (local)", "needs_key": False, "default_model": "nomic-embed-text", "default_url": "http://localhost:11434", "base_url_key": "ollama_base_url", "dims": 768, "pip_dep": "ollama"},
+    "fastembed": {"label": "FastEmbed (local, in-process)", "needs_key": False, "default_model": "BAAI/bge-small-en-v1.5", "dims": 384, "pip_dep": "fastembed"},
 }
 
 VECTOR_PROVIDERS: dict[str, dict[str, Any]] = {
@@ -28,7 +30,7 @@ VECTOR_PROVIDERS: dict[str, dict[str, Any]] = {
     },
 }
 
-KNOWN_DIMS: dict[str, int] = {"text-embedding-3-small": 1536, "text-embedding-3-large": 3072, "text-embedding-ada-002": 1536, "nomic-embed-text": 768}
+KNOWN_DIMS: dict[str, int] = {"text-embedding-3-small": 1536, "text-embedding-3-large": 3072, "text-embedding-ada-002": 1536, "nomic-embed-text": 768, "BAAI/bge-small-en-v1.5": 384}
 
 def vector_default_config(provider_id: str) -> dict[str, Any]:
     """A vector store's ``default_config`` with callable defaults resolved for the active profile."""

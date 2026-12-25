@@ -12,6 +12,7 @@ from __future__ import annotations
 import atexit
 import json
 import logging
+import os
 import threading
 import time
 from contextlib import suppress
@@ -24,6 +25,11 @@ from tools.registry import tool_error
 from utils import atomic_json_write, read_json_or_empty
 
 logger = logging.getLogger(__name__)
+
+# mem0 reads MEM0_TELEMETRY once, when it is first imported, and otherwise sends PostHog usage
+# events (local OSS mode included). Every submodule import passes through this package first, so
+# default it off here; an explicit MEM0_TELEMETRY=true in the environment still opts back in.
+os.environ.setdefault("MEM0_TELEMETRY", "False")
 
 # Circuit breaker: after _BREAKER_THRESHOLD consecutive failures, pause API
 # calls for _BREAKER_COOLDOWN_SECS to avoid hammering a down server.

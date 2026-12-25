@@ -111,6 +111,18 @@ def _register_direct_openai_provider() -> None:
         register_provider(_DIRECT_OPENAI_PROVIDER, _DIRECT_OPENAI_CLASS_PATH, OpenAIConfig)
 
 
+_HERMES_PROVIDER = "hermes_aux"
+_HERMES_CLASS_PATH = f"{__package__}._hermes_llm.HermesAuxLLM"
+
+
+def _register_hermes_provider() -> None:
+    """Register the LLM provider that runs mem0 extraction on Hermes' own model."""
+    from mem0.configs.llms.base import BaseLlmConfig
+    from mem0.utils.factory import LlmFactory
+    if LlmFactory.provider_to_class.get(_HERMES_PROVIDER) != (_HERMES_CLASS_PATH, BaseLlmConfig):
+        LlmFactory.register_provider(_HERMES_PROVIDER, _HERMES_CLASS_PATH, BaseLlmConfig)
+
+
 class OSSBackend(Mem0Backend):
     """Wraps mem0.Memory for self-hosted (OSS) mode."""
 
@@ -141,13 +153,18 @@ class OSSBackend(Mem0Backend):
             self._recreate_collection_if_dims_changed(vector_store.get("provider", "qdrant"), vs_config, dims)
         vector_store["config"] = vs_config
         config = {"vector_store": vector_store, "llm": _provider_block("llm", LLM_PROVIDERS), "embedder": _provider_block("embedder", EMBEDDER_PROVIDERS), "version": "v1.1"}
-        if str(config["llm"].get("provider") or "").strip().lower() == "openai":
+        if config["embedder"].get("provider") == "fastembed":
+            # FastEmbed caches models in the system temp dir by default, which can be pruned.
+            from hermes_constants import get_hermes_home
+            os.environ.setdefault("FASTEMBED_CACHE_PATH", str(get_hermes_home() / "mem0_fastembed"))
+        llm_id = str(config["llm"].get("provider") or "").strip().lower()
+        if llm_id in ("openai", "hermes"):
             # mem0 validates LlmConfig.provider before its factory lookup: build the supported OpenAI config, then swap the provider.
-            _register_direct_openai_provider()
+            (_register_direct_openai_provider if llm_id == "openai" else _register_hermes_provider)()
             from mem0.configs.base import MemoryConfig
-            memory_config = MemoryConfig(**config)
+            memory_config = MemoryConfig(**{**config, "llm": {**config["llm"], "provider": "openai"}})
             try:
-                memory_config.llm.provider = _DIRECT_OPENAI_PROVIDER
+                memory_config.llm.provider = _DIRECT_OPENAI_PROVIDER if llm_id == "openai" else _HERMES_PROVIDER
             except (AttributeError, TypeError) as exc:
                 raise RuntimeError("mem0 MemoryConfig does not expose a mutable llm.provider for the Hermes OpenAI OSS backend") from exc
             self._memory = Memory(memory_config)

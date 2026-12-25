@@ -69,6 +69,19 @@ The plugin authenticates with `X-API-Key` and uses the server's `/search` and `/
 
 > Setting `host` routes to the self-hosted server automatically. Don't set `mode: oss` — OSS takes precedence and ignores `host`.
 
+## Fully local mode (this fork)
+
+Runs fact extraction on your Hermes model and embeddings in-process. No API key, no server, no
+telemetry (`MEM0_TELEMETRY` defaults to `False`; set it to `true` to opt in):
+
+```
+hermes memory setup mem0 --mode oss --oss-llm hermes --oss-embedder fastembed
+```
+
+Extraction uses the `mem0_extraction` auxiliary task. With no `auxiliary.mem0_extraction` block in
+config.yaml it uses your main model. FastEmbed downloads `BAAI/bge-small-en-v1.5` once into
+`$HERMES_HOME/mem0_fastembed`; memories live in `$HERMES_HOME/mem0_qdrant`.
+
 ## OSS (Self-Hosted) Mode
 
 Run Mem0 locally with your own LLM, embedder, and vector store. This is the in-process SDK mode. To instead connect to a Mem0 server you run via Docker, see [Self-Hosted Dashboard (Server) Mode](#self-hosted-dashboard-server-mode) above.
