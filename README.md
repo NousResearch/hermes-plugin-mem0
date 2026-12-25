@@ -72,10 +72,18 @@ The plugin authenticates with `X-API-Key` and uses the server's `/search` and `/
 ## Fully local mode (this fork)
 
 Runs fact extraction on your Hermes model and embeddings in-process. No API key, no server, no
-telemetry (`MEM0_TELEMETRY` defaults to `False`; set it to `true` to opt in):
+telemetry (`MEM0_TELEMETRY` defaults to `False`; set it to `true` to opt in). Put this in
+`$HERMES_HOME/mem0.json` (or pick Open Source → Hermes → FastEmbed in `hermes memory setup mem0`):
 
-```
-hermes memory setup mem0 --mode oss --oss-llm hermes --oss-embedder fastembed
+```json
+{
+  "mode": "oss",
+  "oss": {
+    "llm": {"provider": "hermes", "config": {"model": "auto"}},
+    "embedder": {"provider": "fastembed", "config": {"model": "BAAI/bge-small-en-v1.5", "embedding_dims": 384}},
+    "vector_store": {"provider": "qdrant", "config": {"path": "<HERMES_HOME>/mem0_qdrant"}}
+  }
+}
 ```
 
 Extraction uses the `mem0_extraction` auxiliary task. With no `auxiliary.mem0_extraction` block in

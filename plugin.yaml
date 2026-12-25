@@ -3,3 +3,5 @@ version: 1.3.0
 description: "Mem0 — server-side LLM fact extraction with semantic search, automatic deduplication, and opt-in reranking (platform mode)."
 pip_dependencies:
   - mem0ai>=2.0.10,<3
+  - qdrant-client>=1.9,<2
+  - fastembed>=0.4,<1

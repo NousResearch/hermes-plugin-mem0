@@ -10,6 +10,9 @@ license = { text = "MIT" }
 dependencies = [
     "mem0ai>=2.0.10,<3",
     "httpx>=0.27,<1",
+    # Fully local OSS mode: on-disk Qdrant and in-process FastEmbed embeddings.
+    "qdrant-client>=1.9,<2",
+    "fastembed>=0.4,<1",
 ]
 
 [project.optional-dependencies]
